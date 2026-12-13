@@ -132,15 +132,6 @@ class FNFGlobal
 		{
 			return (e.data is Int) ? e.data : Std.parseInt(Std.string(e.data.char));
 		});
-		camFocus.set(FNFCodename.CODENAME_CAM_MOVEMENT, (e) ->
-		{
-			return switch (e.data.array[0])
-			{
-				case 0: DAD;
-				case 1: BF;
-				default: GF;
-			}
-		});
 
 		return camFocus;
 	}

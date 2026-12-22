@@ -132,6 +132,8 @@ class FNFLegacyMetaBasic<T:FNFLegacyFormat, M> extends BasicJsonFormat<{song:T},
 		var basicNotes:Array<BasicNote> = chartResolve.notes.get(diff);
 
 		final meta = chart.meta;
+		if (meta.bpmChanges == null || meta.bpmChanges.length <= 0)
+			throw "This chart has no BPM data to convert.";
 		final initBpm = meta.bpmChanges[0].bpm;
 
 		final notes:Array<FNFLegacySection> = [];

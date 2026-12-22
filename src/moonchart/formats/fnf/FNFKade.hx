@@ -163,12 +163,26 @@ class FNFKade extends BasicJsonFormat<{song:FNFKadeFormat}, FNFKadeMeta>
 	override function getNotes(?diff:String):Array<BasicNote>
 	{
 		var notes:Array<BasicNote> = [];
+		var sections:Array<FNFKadeSection> = data.song.notes;
+		if (sections == null)
+			return notes;
 
-		for (section in data.song.notes)
+		for (section in sections)
 		{
-			for (note in section.sectionNotes)
+			var sectionNotes:Array<FNFKadeNote> = section.sectionNotes;
+			if (sectionNotes == null)
+				continue;
+
+			var mustHit:Null<Bool> = section.mustHitSection;
+			if (mustHit == null)
+				mustHit = FNFLegacy.FNF_LEGACY_DEFAULT_MUSTHIT;
+
+			for (note in sectionNotes)
 			{
-				var lane:Int = FNFLegacy.mustHitLane(section.mustHitSection, note.lane);
+				if (note == null)
+					continue;
+
+				var lane:Int = FNFLegacy.mustHitLane(mustHit, note.lane);
 				var type:String = note.isAlt ? ALT_ANIM : DEFAULT;
 
 				notes.push({
@@ -188,15 +202,40 @@ class FNFKade extends BasicJsonFormat<{song:FNFKadeFormat}, FNFKadeMeta>
 	override function getEvents():Array<BasicEvent>
 	{
 		var events:Array<BasicEvent> = [];
+		var sections:Array<FNFKadeSection> = data.song.notes;
+		if (sections == null)
+			return events;
+
 		var lastMustHit:Bool = FNFLegacy.FNF_LEGACY_DEFAULT_MUSTHIT;
 
-		for (section in data.song.notes)
+		var curTime:Float = 0;
+		var curBpm:Float = data.song.bpm;
+		if (curBpm == null || curBpm <= 0)
+			curBpm = 120;
+
+		for (section in sections)
 		{
-			if (lastMustHit != section.mustHitSection)
+			var start:Null<Float> = section.startTime;
+			if (start == null)
+				start = curTime;
+
+			var mustHit:Null<Bool> = section.mustHitSection;
+			if (mustHit == null)
+				mustHit = FNFLegacy.FNF_LEGACY_DEFAULT_MUSTHIT;
+
+			if (lastMustHit != mustHit)
 			{
-				events.push(FNFLegacy.makeMustHitSectionEvent(section.startTime, section.mustHitSection));
-				lastMustHit = section.mustHitSection;
+				events.push(FNFLegacy.makeMustHitSectionEvent(start, mustHit));
+				lastMustHit = mustHit;
 			}
+
+			var sectionBpm:Null<Float> = section.bpm;
+			if (section.changeBPM && sectionBpm != null && sectionBpm > 0)
+				curBpm = sectionBpm;
+
+			var lengthInSteps:Null<Int> = section.lengthInSteps;
+			var beats:Float = (lengthInSteps == null ? 16 : lengthInSteps) / 4;
+			curTime = start + Timing.measureCrochet(curBpm, beats);
 		}
 
 		return events;
@@ -206,33 +245,67 @@ class FNFKade extends BasicJsonFormat<{song:FNFKadeFormat}, FNFKadeMeta>
 	{
 		var bpmChanges:Array<BasicBPMChange> = [];
 
+		var songBpm:Float = data.song.bpm;
+		if (songBpm == null || songBpm <= 0)
+			songBpm = 120;
+
+		var events:Array<FNFKadeEvent> = data.song.eventObjects;
+		var bpmEvents:Array<FNFKadeEvent> = [];
+
+		if (events != null)
+		{
+			for (event in events)
+			{
+				if (event == null || event.type != KADE_BPM_CHANGE)
+					continue;
+
+				bpmEvents.push(event);
+			}
+		}
+
+		bpmEvents.sort(function(a, b)
+		{
+			var posA:Float = (a.position == null) ? 0 : a.position;
+			var posB:Float = (b.position == null) ? 0 : b.position;
+			return posA < posB ? -1 : (posA > posB ? 1 : 0);
+		});
+
+		var firstPos:Float = (bpmEvents.length <= 0 || bpmEvents[0].position == null) ? 0 : bpmEvents[0].position;
+		if (bpmEvents.length <= 0 || firstPos > 0)
+			bpmChanges.push({time: 0.0, bpm: songBpm, stepsPerBeat: 4, beatsPerMeasure: 4});
+
 		var curBeat:Float = 0;
 		var curTime:Float = 0;
-		var curBPM:Float = data.song.bpm;
-		for (event in data.song.eventObjects)
+		var curBPM:Float = songBpm;
+		for (event in bpmEvents)
 		{
-			if (event.type != KADE_BPM_CHANGE)
-				continue;
-
 			// Kade BPM Change Position is measured in beats, we gotta transform the beats to ms for compatibility
-			var event_time_ms:Float = getTimeFromKadeBPMChange(curTime, event.position, curBeat, curBPM);
+			var position:Float = (event.position == null) ? 0 : event.position;
+			if (position < curBeat)
+				position = curBeat;
+
+			var bpm:Float = event.value;
+			if (bpm == null || bpm <= 0)
+				bpm = curBPM;
+
+			var event_time_ms:Float = getTimeFromKadeBPMChange(curTime, position, curBeat, curBPM);
 
 			bpmChanges.push({
 				time: event_time_ms,
-				bpm: event.value,
+				bpm: bpm,
 				stepsPerBeat: 4,
 				beatsPerMeasure: 4
 			});
 
 			curTime = event_time_ms;
-			curBeat = event.position;
-			curBPM = event.value;
+			curBeat = position;
+			curBPM = bpm;
 		}
 
 		return {
-			title: data.song.songName,
+			title: data.song.songName ?? data.song.song,
 			bpmChanges: bpmChanges,
-			offset: data.song.offset,
+			offset: (data.song.offset == null) ? 0.0 : data.song.offset,
 			scrollSpeeds: [diffs[0] => data.song.speed],
 			extraData: [
 				PLAYER_1 => data.song.player1,
@@ -249,23 +322,38 @@ class FNFKade extends BasicJsonFormat<{song:FNFKadeFormat}, FNFKadeMeta>
 
 	public override function fromFile(path:String, ?meta:String, ?diff:FormatDifficulty):FNFKade
 	{
+		if (meta != null)
+			meta = Util.getText(meta);
+
 		return fromJson(Util.getText(path), meta, diff);
 	}
 
 	public override function fromJson(data:String, ?meta:String, ?diff:FormatDifficulty):FNFKade
 	{
-		super.fromJson(data, meta, diffs);
+		super.fromJson(data, meta, diff);
 
-		this.meta ??= {
-			name: this.data.song.songName,
-			offset: this.data.song.offset
-		}
+		var song:Null<FNFKadeFormat> = (this.data == null) ? null : this.data.song;
+		if (song == null)
+			throw "Could not read this file as a Kade Engine chart.";
 
-		if (this.meta.name != null)
-			this.data.song.songName = this.meta.name;
+		var title:String = song.songName ?? song.song;
 
-		if (this.meta.offset != null)
-			this.data.song.offset = this.meta.offset;
+		if (this.meta == null)
+			this.meta = {
+				name: title,
+				offset: song.offset
+			}
+
+		var metaName:String = this.meta.name;
+		var metaOffset:Null<Int> = this.meta.offset;
+
+		if (metaName != null)
+			song.songName = metaName;
+		else if (song.songName == null)
+			song.songName = title;
+
+		if (metaOffset != null)
+			song.offset = metaOffset;
 
 		return this;
 	}
@@ -284,6 +372,7 @@ class FNFKade extends BasicJsonFormat<{song:FNFKadeFormat}, FNFKadeMeta>
 typedef FNFKadeFormat =
 {
 	songName:String,
+	?song:String,
 	songId:String,
 	chartVersion:String,
 
@@ -309,7 +398,9 @@ typedef FNFKadeSection =
 	endTime:Float,
 	sectionNotes:Array<FNFKadeNote>,
 	lengthInSteps:Int,
-	mustHitSection:Bool
+	mustHitSection:Bool,
+	?bpm:Float,
+	?changeBPM:Bool
 }
 
 abstract FNFKadeNote(Array<Dynamic>) from Array<Dynamic> to Array<Dynamic>
@@ -321,19 +412,22 @@ abstract FNFKadeNote(Array<Dynamic>) from Array<Dynamic> to Array<Dynamic>
 	public var beat(get, never):Float;
 
 	inline function get_time():Float
-		return this[0];
+		return this[0] ?? 0;
 
 	inline function get_lane():Int
-		return this[1];
+		return this[1] ?? 0;
 
 	inline function get_length():Float
-		return this[2];
+		return this[2] ?? 0;
 
 	inline function get_isAlt():Bool
-		return this[3];
+	{
+		var value:Dynamic = this[3];
+		return value != null && value != false && value != 0;
+	}
 
 	inline function get_beat():Float
-		return this[4];
+		return this[4] ?? 0;
 }
 
 typedef FNFKadeEvent =
@@ -346,6 +440,6 @@ typedef FNFKadeEvent =
 
 typedef FNFKadeMeta =
 {
-	name:String,
+	?name:String,
 	?offset:Int,
 }

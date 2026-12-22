@@ -209,8 +209,8 @@ class FNFKade extends BasicJsonFormat<{song:FNFKadeFormat}, FNFKadeMeta>
 		var lastMustHit:Bool = FNFLegacy.FNF_LEGACY_DEFAULT_MUSTHIT;
 
 		var curTime:Float = 0;
-		var curBpm:Float = data.song.bpm;
-		if (curBpm == null || curBpm <= 0)
+		var curBpm:Float = resolveFloat(data.song.bpm, 120);
+		if (curBpm <= 0)
 			curBpm = 120;
 
 		for (section in sections)
@@ -245,8 +245,8 @@ class FNFKade extends BasicJsonFormat<{song:FNFKadeFormat}, FNFKadeMeta>
 	{
 		var bpmChanges:Array<BasicBPMChange> = [];
 
-		var songBpm:Float = data.song.bpm;
-		if (songBpm == null || songBpm <= 0)
+		var songBpm:Float = resolveFloat(data.song.bpm, 120);
+		if (songBpm <= 0)
 			songBpm = 120;
 
 		var events:Array<FNFKadeEvent> = data.song.eventObjects;
@@ -265,12 +265,12 @@ class FNFKade extends BasicJsonFormat<{song:FNFKadeFormat}, FNFKadeMeta>
 
 		bpmEvents.sort(function(a, b)
 		{
-			var posA:Float = (a.position == null) ? 0 : a.position;
-			var posB:Float = (b.position == null) ? 0 : b.position;
+			var posA:Float = resolveFloat(a.position, 0);
+			var posB:Float = resolveFloat(b.position, 0);
 			return posA < posB ? -1 : (posA > posB ? 1 : 0);
 		});
 
-		var firstPos:Float = (bpmEvents.length <= 0 || bpmEvents[0].position == null) ? 0 : bpmEvents[0].position;
+		var firstPos:Float = (bpmEvents.length <= 0) ? 0 : resolveFloat(bpmEvents[0].position, 0);
 		if (bpmEvents.length <= 0 || firstPos > 0)
 			bpmChanges.push({time: 0.0, bpm: songBpm, stepsPerBeat: 4, beatsPerMeasure: 4});
 
@@ -280,12 +280,12 @@ class FNFKade extends BasicJsonFormat<{song:FNFKadeFormat}, FNFKadeMeta>
 		for (event in bpmEvents)
 		{
 			// Kade BPM Change Position is measured in beats, we gotta transform the beats to ms for compatibility
-			var position:Float = (event.position == null) ? 0 : event.position;
+			var position:Float = resolveFloat(event.position, 0);
 			if (position < curBeat)
 				position = curBeat;
 
-			var bpm:Float = event.value;
-			if (bpm == null || bpm <= 0)
+			var bpm:Float = resolveFloat(event.value, curBPM);
+			if (bpm <= 0)
 				bpm = curBPM;
 
 			var event_time_ms:Float = getTimeFromKadeBPMChange(curTime, position, curBeat, curBPM);
@@ -305,7 +305,7 @@ class FNFKade extends BasicJsonFormat<{song:FNFKadeFormat}, FNFKadeMeta>
 		return {
 			title: data.song.songName ?? data.song.song,
 			bpmChanges: bpmChanges,
-			offset: (data.song.offset == null) ? 0.0 : data.song.offset,
+			offset: resolveFloat(data.song.offset, 0.0),
 			scrollSpeeds: [diffs[0] => data.song.speed],
 			extraData: [
 				PLAYER_1 => data.song.player1,
@@ -366,6 +366,15 @@ class FNFKade extends BasicJsonFormat<{song:FNFKadeFormat}, FNFKadeMeta>
 	private static function getTimeFromKadeBPMChange(timeOffset:Float, beat:Float, startBeat:Float, bpm:Float):Float
 	{
 		return timeOffset + ((beat - startBeat) * Timing.crochet(bpm));
+	}
+
+	private static function resolveFloat(value:Dynamic, fallback:Float):Float
+	{
+		if (value == null)
+			return fallback;
+
+		var resolved:Float = value;
+		return resolved;
 	}
 }
 

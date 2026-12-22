@@ -54,7 +54,7 @@ class Quaver extends BasicFormat<QuaverFormat, {}>
 			var note = basicNotes[i];
 			Util.setArray(hitObjects, i, {
 				StartTime: Std.int(note.time),
-				EndTime: note.length > 0 ? Std.int(note.length) : null,
+				EndTime: note.length > 0 ? Std.int(note.time + note.length) : null,
 				Lane: note.lane,
 				KeySounds: defaultKeySounds
 			});

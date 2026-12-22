@@ -37,7 +37,7 @@ class StepManiaShark extends StepManiaBasic<SSCFormat>
 		var bpmChanges = getChartMeta().bpmChanges;
 		var labels = data.LABELS;
 
-		if (labels.length <= 0)
+		if (labels == null || labels.length <= 0 || bpmChanges.length <= 0)
 			return events;
 
 		var l:Int = 0;
